@@ -2,14 +2,20 @@ import crypto from 'node:crypto';
 import { neon } from '@neon/ai-sdk-provider';
 import { attachDatabasePool, waitUntil } from '@neon/functions';
 import { generateText, type ModelMessage } from 'ai';
-import { Files } from 'files-sdk';
-import { neon as neonStorage } from 'files-sdk/neon';
+import { AwsClient } from 'aws4fetch';
 import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
 
-const files = new Files({ adapter: neonStorage({ bucket: 'inbox-attachments' }) });
+const s3 = new AwsClient({
+  accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+  region: process.env.AWS_REGION,
+  service: 's3',
+});
+
+const BUCKET = 'inbox-attachments';
 
 const AUTOSEND_API = 'https://api.autosend.com/v1';
 
@@ -63,6 +69,11 @@ async function autosend(path: string, init: RequestInit = {}): Promise<Response>
   return response;
 }
 
+// Encode each part of the key, so file names with spaces or other characters still sign correctly.
+function objectUrl(key: string): string {
+  return `${process.env.AWS_ENDPOINT_URL_S3}/${BUCKET}/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
 // The References header can hold at most 1000 characters, so drop the oldest IDs first.
 function referencesHeader(previous: string | undefined, messageId: string): string {
   const ids = [...(previous ?? '').split(/\s+/).filter(Boolean), messageId];
@@ -88,7 +99,12 @@ async function answer(agent: Agent, conversationId: string, inboundId: string): 
     );
     const bytes = Buffer.from(await file.arrayBuffer());
     const key = `${conversationId}/${inboundId}/${attachment.index}-${attachment.filename}`;
-    await files.upload(key, bytes, { contentType: attachment.contentType });
+    const upload = await s3.fetch(objectUrl(key), {
+      method: 'PUT',
+      body: bytes,
+      headers: { 'Content-Type': attachment.contentType },
+    });
+    if (!upload.ok) throw new Error(`Object Storage PUT ${key} returned ${upload.status}`);
 
     // Keep the contents of small text files, such as CSV or JSON, so the model can read them.
     const isText = /^text\/|^application\/json/.test(attachment.contentType) && bytes.length <= 20_000;
