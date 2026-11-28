@@ -1,0 +1,27 @@
+{
+  "name": "autosend-agent-inbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:schema": "neon psql -- -f schema.sql",
+    "deploy": "neon deploy --env .env.local",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1175.0",
+    "@aws-sdk/lib-storage": "^3.1175.0",
+    "@aws-sdk/s3-presigned-post": "^3.1175.0",
+    "@aws-sdk/s3-request-presigner": "^3.1175.0",
+    "@neon/ai-sdk-provider": "^1.6.0",
+    "@neon/config": "^1.14.8",
+    "@neon/functions": "^0.11.0",
+    "ai": "^7.0.179",
+    "files-sdk": "^3.2.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  }
+}
